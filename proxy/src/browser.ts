@@ -120,7 +120,9 @@ export default async function (
   parser: BaseParser,
   onSuccess: (data: unknown) => void,
   onFail: (error: unknown) => void,
+  signal?: AbortSignal,
 ) {
+  if (signal?.aborted) return;
   let browser: Browser;
   try {
     browser = await getBrowser();
@@ -147,8 +149,31 @@ export default async function (
 
   const page: Page = await context.newPage();
 
-  // 1. 先挂载响应监听，防止跳转过程中漏掉请求
+  // 每个请求只结束一次，成功、失败、客户端断开（超时或切换片源）、超时都关闭页面；
+  // 否则页面要挂到 TIMEOUT_PAGE，每次切换片源都多留一个。
   let finished = false;
+  let timer: ReturnType<typeof setTimeout>;
+  const onAbort = () => finish("client disconnected");
+  const finish = (why: string, delay = 0) => {
+    if (finished) return false;
+    finished = true;
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
+    // 成功时延迟关闭页面，防止立刻关闭引发的 "Target closed" 报错
+    setTimeout(async () => {
+      await page.close().catch(() => {});
+      await context.close().catch(() => {});
+      console.log(`${color.info(logPrefix)} Page closed (${why})`);
+    }, delay);
+    return true;
+  };
+  if (signal?.aborted) {
+    finish("client disconnected");
+    return;
+  }
+  signal?.addEventListener("abort", onAbort, { once: true });
+
+  // 1. 先挂载响应监听，防止跳转过程中漏掉请求
   const responseHandler = async (response: Response) => {
     // 如果已经完成，直接忽略后续流量，不再处理
     if (finished) return;
@@ -157,22 +182,8 @@ export default async function (
   };
 
   const wrappedOnComplete = (data: unknown) => {
-    if (finished) return;
-    finished = true;
+    if (!finish("success", PAGE_CLOSE_DELAY)) return;
     onSuccess(data);
-
-    // 延迟关闭页面，防止立刻关闭引发的 "Target closed" 报错
-    setTimeout(async () => {
-      if (!page.isClosed()) {
-        try {
-          await page.close();
-          await context.close();
-          console.log(`${color.info(logPrefix)} Page closed gracefully`);
-        } catch (e) {
-          console.log("Close page failed", e);
-        }
-      }
-    }, PAGE_CLOSE_DELAY);
   };
 
   // 2. 根据是否有 selector 决定响应监听的设置时机
@@ -222,23 +233,15 @@ export default async function (
       }
     })
     .catch((err) => {
-      if (finished) return; // 如果已经成功，忽略由于页面关闭导致的错误
+      if (!finish("error")) return; // 如果已经结束，忽略由于页面关闭导致的错误
       logError(`Browser - ${err.stack || err.message}`);
       onFail(err.message);
     });
 
   // 3. 超时保护
-  setTimeout(async () => {
-    if (!finished && !page.isClosed()) {
-      console.log(
-        color.caution(
-          `Force closing page after ${TIMEOUT_PAGE / SECOND} seconds`,
-        ),
-      );
-      finished = true;
-      await page.close().catch(() => {});
-      await context.close().catch(() => {});
-      onFail("Timeout");
-    }
+  timer = setTimeout(() => {
+    if (!finish(`timeout after ${TIMEOUT_PAGE / SECOND} seconds`)) return;
+    console.log(color.caution(`Force closing page after ${TIMEOUT_PAGE / SECOND} seconds`));
+    onFail("Timeout");
   }, TIMEOUT_PAGE);
 }

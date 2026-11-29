@@ -1,17 +1,8 @@
 [
   {
-    "api": "./js/animesuge.js",
-    "searchable": 1,
-    "changeable": 0,
-    "key": "animesuge",
-    "name": "🥇AnimeSuge🥇",
-    "timeout": 50,
-    "ext": {},
-    "type": 3
-  },
-  {
     "api": "./js/9anime.js",
     "searchable": 1,
+    "filterable": 1,
     "changeable": 0,
     "key": "9anime",
     "name": "🥇9anime🥇",
@@ -20,22 +11,14 @@
     "type": 3
   },
   {
-    "api": "./js/123anime.js",
+    "api": "./js/hongguo.js",
     "searchable": 1,
-    "changeable": 0,
-    "key": "123animehub",
-    "name": "🥇123anime🥇",
-    "timeout": 50,
-    "ext": {},
-    "type": 3
-  },
-  {
-    "api": "./js/yhdm.js",
-    "searchable": 1,
-    "changeable": 0,
-    "key": "yhdm",
-    "name": "🥇yhdm🥇",
-    "timeout": 50,
+    "quickSearch": 0,
+    "filterable": 1,
+    "changeable": 1,
+    "key": "hongguo",
+    "name": "紅果",
+    "timeout": 60,
     "type": 3,
     "ext": {}
   }

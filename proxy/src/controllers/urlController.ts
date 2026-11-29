@@ -170,7 +170,12 @@ export const urlController = {
         res.end(JSON.stringify({ error: logMsg }));
       };
 
-      await browser(targetUrl, selectors, parser, onSuccess, onFail);
+      // the response closing before it was written means the client gave up (timeout or source switch)
+      const abort = new AbortController();
+      res.on("close", () => {
+        if (!res.writableEnded) abort.abort();
+      });
+      await browser(targetUrl, selectors, parser, onSuccess, onFail, abort.signal);
     } catch (err) {
       console.error(`${color.danger("[URL]")} Error: ${err}`);
       res.end(

@@ -9,26 +9,35 @@
 ```text
 OK影视 / FongMi / 影视仓
   -> 加载 proxy 输出的 TVBox 配置
-  -> /js/*.js Spider
-  -> 必要时通过 proxy /url 使用 Playwright 解析播放地址
+  -> /js/*.js Spider（FongMi 新版 JS API）
 ```
+
+`proxy/src/config/sites.json` 里的站点（`js/9anime.js`、`js/hongguo.js`）都是 FongMi 新版 API：`import {Spider} from "catvod"`，`export default` 一个继承 `Spider` 的类。
+
+需要浏览器才能拿到播放地址的站点，可以请求 proxy 的 `/url` 接口，由 Playwright 打开页面解析（新旧 API 都可以用）。目前 `sites.json` 里的两个站点都不需要浏览器。
+
+`js/` 里其余脚本是旧版 API（`__jsEvalReturn`），已不在 `sites.json` 里，只作参考。
 
 重点目录：
 
-- `js/`：站点 Spider，例如 `js/9anime.js`。
-- `lib/`：Spider 公共工具和数据结构。
-- `wrapper/`：本地测试时模拟 CatVod JS 环境。
-- `scripts/test-spider.mjs`：本地测试入口。
+- `js/`：站点 Spider。
+- `lib/`、`wrapper/`：旧版 Spider 的公共工具和本地模拟环境。
+- `scripts/test-spider.mjs`：旧版 Spider 的本地测试入口。
 - `proxy/`：OKTV 配置服务、静态文件服务、浏览器解析服务。
 - `proxy/src/config/sites.json`：注入到配置里的本地 JS 站点列表。
+- `hongguo-sync.md`：从 hongguo-open-player 同步紅果爬虫的方法。
 
 ## 本地测试 Spider
+
+新版 API 的 Spider 用 FongMi（新版本）或 TVBox Web（其 JS 运行时实现了新版 API）测试：在配置里加一个 `api` 指向该 `.js` 文件的站点。
+
+旧版 Spider 用：
 
 ```bash
 node scripts/test-spider.mjs
 ```
 
-当前测试用例在 `scripts/test-spider.mjs` 内配置。
+测试用例在 `scripts/test-spider.mjs` 内配置。
 
 ## 项目结构说明
 
@@ -56,9 +65,9 @@ http://<host>:8787/
 `proxy` 会：
 
 1. 聚合远程配置；
-2. 把 `proxy/src/config/sites.json` 里的本地 JS 源放到前面；
+2. 把 `proxy/src/config/sites.json` 里的本地 JS 源插到第 3 个位置开始（前 2 个保留远程配置的站点）；
 3. 提供 `/js/*`、`/lib/*`、`/json/*` 静态文件；
-4. 提供 `/url?url=...&click=...` 浏览器解析接口。
+4. 提供 `/url?url=...&click=...` 浏览器解析接口（请求结束或客户端断开时立即关闭页面）。
 
 ## 生成 TVBox 配置
 

@@ -47,9 +47,11 @@ function verifyAndDecrypt(data: string): string {
   return data;
 }
 
+type Site = { key: string; name: string; changeable?: number; [field: string]: unknown };
+
 async function fetchConfigData(
   url: string,
-): Promise<{ sites: Record<string, unknown>[]; spider?: string } | null> {
+): Promise<{ sites: Site[]; spider?: string } | null> {
   const cacheKey = crypto.createHash("md5").update(url).digest("hex");
   const cacheDir = path.join(__dirname, "../../static/cache");
   const cachePath = path.join(cacheDir, `${cacheKey}.json`);
@@ -60,7 +62,7 @@ async function fetchConfigData(
       timeout: 10000,
     });
 
-    let jsonData: { sites: Record<string, unknown>[]; spider?: string };
+    let jsonData: { sites: Site[]; spider?: string };
     if (typeof response.data === "string") {
       const decryptedData = verifyAndDecrypt(response.data);
       const cleanedData = decryptedData.replace(/^\s*?\/\/.*?\r?\n/gm, ""); // 移除注释
@@ -148,7 +150,7 @@ export const jsonController = {
         throw new Error(`Failed to fetch main config from ${cfUrl}`);
       }
 
-      let allSites = cfgData.sites || [];
+      let ftySites: Site[] = [];
       if (config !== "饭太硬" && urls.sources["饭太硬"]) {
         const ftyKeywords = ["秒播", "动漫", "不卡"];
         console.log(
@@ -156,18 +158,17 @@ export const jsonController = {
         );
         const ftyData = await fetchConfigData(urls.sources["饭太硬"]);
         if (ftyData && ftyData.sites) {
-          const ftySites = ftyData.sites
+          ftySites = ftyData.sites
             .filter(
-              (site: { name: string }) =>
+              (site) =>
                 site.name &&
                 ftyKeywords.some((keyword) => site.name.includes(keyword)),
             )
-            .map((site: { name: string }) => ({
+            .map((site) => ({
               ...site,
               name: `[饭]${site.name}`,
               jar: ftyData.spider,
             }));
-          allSites = [...ftySites, ...allSites];
         }
       }
 
@@ -176,8 +177,8 @@ export const jsonController = {
       const keepKeys = ["WexZhaoPansoGuard", "Wexconfig"];
       const priorityKeys = ["WexkuihuatvGuard", "Wexwencai"];
 
-      const filteredSites = allSites
-        .map((site: { key: string; name: string; changeable?: number }) => {
+      const filterSites = (sites: Site[]) => sites
+        .map((site) => {
           if (
             !new Set([...keepKeys, ...priorityKeys]).has(site.key) &&
             ignoreKeywords.some((keyword) => site.name.includes(keyword))
@@ -202,9 +203,11 @@ export const jsonController = {
       const sitesData = await fs.readFile(sitesPath, "utf-8");
       const newSites = JSON.parse(sitesData);
 
+      // 顺序：默认配置前 2 个，本地站点（sites.json），[饭] 站点，默认配置其余站点
+      const mainSites = filterSites(cfgData.sites || []);
       const filteredData = {
         ...cfgData,
-        sites: [...newSites, ...filteredSites], // 将 newSites 放在第一个位置
+        sites: [...mainSites.slice(0, 2), ...newSites, ...filterSites(ftySites), ...mainSites.slice(2)],
       };
 
       // 替换远程资源URL为本地缓存URL
